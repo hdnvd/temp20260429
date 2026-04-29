@@ -1,180 +1,24 @@
-using IME.WarehouseManagement.Entities.Log;
-using IME.WarehouseManagement.Services.CallLogService;
-using IME.WarehouseManagement.Services.WalletSystems.Commands;
-using IME.WarehouseManagement.Services.WalletSystems.Dtos;
-using IME.WarehouseManagement.Services.WalletSystems.Queries;
-using MicroAbp.Framework.Exceptions;
-using MicroAbp.Framework.Models;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
-
-namespace IME.WarehouseManagement.Services.WalletSystems;
-
-//[AddService(MicroAbp.Framework.Enums.EnvironmentType.Server)]
-public class WalletSystemNew : IWalletSystemNew
+public class GetTransferResponse
 {
-    private readonly HttpClient _httpClient;
-    private readonly WalletTokenClient _tokenClient;
-    private readonly ICallLogService _callLogService;
-    private readonly string _baseUrl;
-
-    public WalletSystemNew(
-        HttpClient httpClient,
-        WalletTokenClient tokenClient,
-        WarehouseAppSetting appSetting,
-        ICallLogService callLogService)
-    {
-        _httpClient = httpClient;
-        _tokenClient = tokenClient;
-        _callLogService = callLogService;
-        _baseUrl = appSetting.Wallet.Url.TrimEnd('/');
-    }
-public async Task<CreateTransferResponse> CreateTransferAsync(CreateTransferRequest dto)
-{
-    var endpoint = "api/Transfers";
-
-    var token = await _tokenClient.GetAccessTokenAsync();
-
-    var request = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/{endpoint}");
-    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-    request.Content = new StringContent(JsonSerializer.Serialize(dto), Encoding.UTF8, "application/json");
-
-    var response = await _httpClient.SendAsync(request);
-    var json = await response.Content.ReadAsStringAsync();
-
-    response.EnsureSuccessStatusCode();
-
-    return JsonSerializer.Deserialize<CreateTransferResponse>(json,
-        new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+    public Guid SourceWalletUniqueId { get; set; }
+    public Guid DestinationWalletUniqueId { get; set; }
+    public double Amount { get; set; }
+    public Guid TrackingNumber { get; set; }
+    public string? Memo { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
-
-    public async Task<WalletResultDto<List<WalletTransferData>>> GetAllTransferAsync(WalletTransfersQuery query)
-    {
-        var endpoint = "Transfers";
-        var log = _callLogService.Add(new ServiceCallLog
-        {
-            Name = "GetAllTransfer",
-            Request = query,
-            Service = Enums.Sweet.ExternalService.Wallet,
-            Url = _baseUrl,
-            EndPoint = endpoint
-        });
-
-        try
-        {
-            var token = await _tokenClient.GetAccessTokenAsync();
-            var queryString = BuildQueryString(query);
-            var url = $"{_baseUrl}/{endpoint}{queryString}";
-
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-            var response = await _httpClient.SendAsync(request);
-            var responseString = await response.Content.ReadAsStringAsync();
-            _callLogService.SetResponse(log, responseString);
-
-            response.EnsureSuccessStatusCode();
-
-            var result = JsonSerializer.Deserialize<WalletResultDto<List<WalletTransferData>>>(
-                responseString,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-            return result;
-        }
-        catch (Exception ex)
-        {
-            _callLogService.SetResponse(log, ex.Message);
-            throw;
-        }
-    }
-public async Task<PagedResult<GetWalletResponse>> GetAllWalletAsync(WalletQuery query)
+public class TransferQuery
 {
-    var endpoint = "api/Wallets";
+    public int PageNumber { get; set; } = 1;
+    public int PageSize { get; set; } = 10;
 
-    var token = await _tokenClient.GetAccessTokenAsync();
-    var url = $"{_baseUrl}/{endpoint}{BuildQueryString(query)}";
-
-    using var request = new HttpRequestMessage(HttpMethod.Get, url);
-    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-    var response = await _httpClient.SendAsync(request);
-    var json = await response.Content.ReadAsStringAsync();
-
-    response.EnsureSuccessStatusCode();
-
-    return JsonSerializer.Deserialize<PagedResult<GetWalletResponse>>(json,
-        new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+    public Guid? WalletUniqueId { get; set; }
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
 }
-public async Task<CreateWalletResponse> CreateWalletAsync(CreateWalletByBeneficiaryIdRequest requestDto)
+public async Task<List<GetTransferResponse>> GetTransfersAsync()
 {
-    var endpoint = "api/Wallets";
-
-    var token = await _tokenClient.GetAccessTokenAsync();
-
-    var request = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/{endpoint}");
-    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-    request.Content = new StringContent(JsonSerializer.Serialize(requestDto), Encoding.UTF8, "application/json");
-
-    var response = await _httpClient.SendAsync(request);
-    var json = await response.Content.ReadAsStringAsync();
-
-    response.EnsureSuccessStatusCode();
-
-    return JsonSerializer.Deserialize<CreateWalletResponse>(json,
-        new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-}
-    public async Task<WalletResultDto<WalletWithdrawResultDto>> WithdrawAsync(long walletId, WalletWithdrawCommand command)
-    {
-        var endpoint = $"Wallets/{walletId}/withdraw";
-        var log = _callLogService.Add(new ServiceCallLog
-        {
-            Name = "Withdraw",
-            Request = command,
-            Service = Enums.Sweet.ExternalService.Wallet,
-            Url = _baseUrl,
-            EndPoint = endpoint
-        });
-
-        try
-        {
-            var token = await _tokenClient.GetAccessTokenAsync();
-            var url = $"{_baseUrl}/{endpoint}";
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Content = new StringContent(
-                JsonSerializer.Serialize(command),
-                Encoding.UTF8,
-                "application/json");
-
-            var response = await _httpClient.SendAsync(request);
-            var responseString = await response.Content.ReadAsStringAsync();
-            _callLogService.SetResponse(log, responseString);
-
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-                throw new OperationException(Errors.RecordNotFound);
-
-            response.EnsureSuccessStatusCode();
-
-            var result = JsonSerializer.Deserialize<WalletResultDto<WalletWithdrawResultDto>>(
-                responseString,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-            if (result is null)
-                throw new OperationException("Withdraw Response Is Null");
-
-            return result;
-        }
-        catch (Exception ex)
-        {
-            _callLogService.SetResponse(log, ex.Message);
-            throw;
-        }
-    }
-public async Task<List<GetScopeResponse>> GetScopesAsync()
-{
-    var endpoint = "Scopes";
+    var endpoint = "Transfers";
 
     var token = await _tokenClient.GetAccessTokenAsync();
 
@@ -186,12 +30,12 @@ public async Task<List<GetScopeResponse>> GetScopesAsync()
 
     response.EnsureSuccessStatusCode();
 
-    return JsonSerializer.Deserialize<List<GetScopeResponse>>(json,
+    return JsonSerializer.Deserialize<List<GetTransferResponse>>(json,
         new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 }
-public async Task<PagedResult<GetScopeResponse>> GetScopesAsync(ScopeQuery query)
+public async Task<PagedResult<GetTransferResponse>> GetTransfersAsync(TransferQuery query)
 {
-    var endpoint = "Scopes";
+    var endpoint = "Transfers";
 
     var token = await _tokenClient.GetAccessTokenAsync();
     var url = $"{_baseUrl}/{endpoint}{BuildQueryString(query)}";
@@ -204,95 +48,6 @@ public async Task<PagedResult<GetScopeResponse>> GetScopesAsync(ScopeQuery query
 
     response.EnsureSuccessStatusCode();
 
-    return JsonSerializer.Deserialize<PagedResult<GetScopeResponse>>(json,
+    return JsonSerializer.Deserialize<PagedResult<GetTransferResponse>>(json,
         new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-}
-    private string BuildQueryString(object query)
-    {
-        var properties = query.GetType().GetProperties()
-            .Where(p => p.GetValue(query) != null)
-            .Select(p => $"{p.Name}={Uri.EscapeDataString(p.GetValue(query)?.ToString() ?? "")}");
-
-        var queryString = string.Join("&", properties);
-        return string.IsNullOrEmpty(queryString) ? "" : $"?{queryString}";
-    }
-}
-
-public interface IWalletSystemNew
-{
-    Task<WalletResultDto<string>> TransferAsync(WalletTransferCommand command);
-    Task<WalletResultDto<List<WalletTransferData>>> GetAllTransferAsync(WalletTransfersQuery query);
-    Task<WalletResultDto<List<WalletDto>>> GetAllWalletAsync(WalletSystemWalletGetQuery query);
-    Task<WalletResultDto<int>> AddWalletAsync(WalletSystemWalletAddCommand command);
-    Task<WalletResultDto<WalletWithdrawResultDto>> WithdrawAsync(long walletId, WalletWithdrawCommand command);
-}
-public class WalletSystemWalletAddCommand
-{
-    public long BeneficiaryId { set; get; }
-    public string ScopeUniqueId { get; set; }
-}
-public class WalletSystemWalletGetQuery
-{
-    public long BeneficiaryId { set; get; }
-    public string? FullName { get; set; }
-    public string? NationalId { get; set; }
-    public bool? IsOperational { get; set; }
-    public bool? BalanceGreaterThanZero { get; set; }
-    public int? PageNumber { get; set; }
-    public int? PageSize { get; set; }
-}
-public class GetWalletResponse
-{
-    public Guid UniqueId { get; set; }
-    public PersonSimple Owner { get; set; }
-    public ScopeSimple Scope { get; set; }
-    public double Balance { get; set; }
-    public double FrozenBalance { get; set; }
-    public string? Status { get; set; }
-}
-public class PagedResult<T>
-{
-    public List<T>? Items { get; set; }
-    public int PageNumber { get; set; }
-    public int PageSize { get; set; }
-    public int TotalCount { get; set; }
-}
-public class CreateWalletByBeneficiaryIdRequest
-{
-    public long BeneficiaryId { get; set; }
-    public Guid ScopeUniqueId { get; set; }
-}
-public class CreateWalletResponse
-{
-    public Guid UniqueId { get; set; }
-}
-public class CreateTransferRequest
-{
-    public Guid? SourceWalletUniqueId { get; set; }
-    public Guid? DestinationWalletUniqueId { get; set; }
-    public double Amount { get; set; }
-    public string? Memo { get; set; }
-    public string? ReferenceId { get; set; }
-}
-public class CreateTransferResponse
-{
-    public Guid SourceWalletUniqueId { get; set; }
-    public Guid DestinationWalletUniqueId { get; set; }
-    public double Amount { get; set; }
-    public Guid TrackingNumber { get; set; }
-    public string? Memo { get; set; }
-    public DateTime CreatedAt { get; set; }
-}
-public class GetScopeResponse
-{
-    public Guid UniqueId { get; set; }
-    public string? Name { get; set; }
-    public string? Code { get; set; }
-    public string? Status { get; set; }
-}
-public class ScopeQuery
-{
-    public int PageNumber { get; set; } = 1;
-    public int PageSize { get; set; } = 10;
-    public string? Search { get; set; }
 }
