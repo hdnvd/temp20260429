@@ -1,0 +1,291 @@
+using IME.WarehouseManagement.Entities.Log;
+using IME.WarehouseManagement.Services.CallLogService;
+using IME.WarehouseManagement.Services.WalletSystems.Commands;
+using IME.WarehouseManagement.Services.WalletSystems.Dtos;
+using IME.WarehouseManagement.Services.WalletSystems.Queries;
+using MicroAbp.Framework.Exceptions;
+using MicroAbp.Framework.Models;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace IME.WarehouseManagement.Services.WalletSystems;
+
+//[AddService(MicroAbp.Framework.Enums.EnvironmentType.Server)]
+public class WalletSystemNew : IWalletSystemNew
+{
+    private readonly HttpClient _httpClient;
+    private readonly WalletTokenClient _tokenClient;
+    private readonly ICallLogService _callLogService;
+    private readonly string _baseUrl;
+
+    public WalletSystemNew(
+        HttpClient httpClient,
+        WalletTokenClient tokenClient,
+        WarehouseAppSetting appSetting,
+        ICallLogService callLogService)
+    {
+        _httpClient = httpClient;
+        _tokenClient = tokenClient;
+        _callLogService = callLogService;
+        _baseUrl = appSetting.Wallet.Url.TrimEnd('/');
+    }
+
+    public async Task<WalletResultDto<string>> TransferAsync(WalletTransferCommand command)
+    {
+        var endpoint = "Transfers";
+        var log = _callLogService.Add(new ServiceCallLog
+        {
+            Name = "Transfer",
+            Request = command,
+            Service = Enums.Sweet.ExternalService.Wallet,
+            Url = _baseUrl,
+            EndPoint = endpoint
+        });
+
+        try
+        {
+            var token = await _tokenClient.GetAccessTokenAsync();
+            var url = $"{_baseUrl}/{endpoint}";
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(command),
+                Encoding.UTF8,
+                "application/json");
+
+            var response = await _httpClient.SendAsync(request);
+            var responseString = await response.Content.ReadAsStringAsync();
+            _callLogService.SetResponse(log, responseString);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                throw new OperationException(Errors.RecordNotFound);
+
+            response.EnsureSuccessStatusCode();
+
+            var result = JsonSerializer.Deserialize<WalletResultDto<string>>(
+                responseString,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (result is null)
+                throw new OperationException("Transfer Response Is Null");
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _callLogService.SetResponse(log, ex.Message);
+            throw;
+        }
+    }
+
+    public async Task<WalletResultDto<List<WalletTransferData>>> GetAllTransferAsync(WalletTransfersQuery query)
+    {
+        var endpoint = "Transfers";
+        var log = _callLogService.Add(new ServiceCallLog
+        {
+            Name = "GetAllTransfer",
+            Request = query,
+            Service = Enums.Sweet.ExternalService.Wallet,
+            Url = _baseUrl,
+            EndPoint = endpoint
+        });
+
+        try
+        {
+            var token = await _tokenClient.GetAccessTokenAsync();
+            var queryString = BuildQueryString(query);
+            var url = $"{_baseUrl}/{endpoint}{queryString}";
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var response = await _httpClient.SendAsync(request);
+            var responseString = await response.Content.ReadAsStringAsync();
+            _callLogService.SetResponse(log, responseString);
+
+            response.EnsureSuccessStatusCode();
+
+            var result = JsonSerializer.Deserialize<WalletResultDto<List<WalletTransferData>>>(
+                responseString,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _callLogService.SetResponse(log, ex.Message);
+            throw;
+        }
+    }
+
+    public async Task<WalletResultDto<List<WalletDto>>> GetAllWalletAsync(WalletSystemWalletGetQuery query)
+    {
+        var endpoint = "Wallets";
+        var log = _callLogService.Add(new ServiceCallLog
+        {
+            Name = "GetAllWallet",
+            Request = query,
+            Service = Enums.Sweet.ExternalService.Wallet,
+            Url = _baseUrl,
+            EndPoint = endpoint
+        });
+
+        try
+        {
+            var token = await _tokenClient.GetAccessTokenAsync();
+            var queryString = BuildQueryString(query);
+            var url = $"{_baseUrl}/{endpoint}{queryString}";
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var response = await _httpClient.SendAsync(request);
+            var responseString = await response.Content.ReadAsStringAsync();
+            _callLogService.SetResponse(log, responseString);
+
+            response.EnsureSuccessStatusCode();
+
+            var result = JsonSerializer.Deserialize<WalletResultDto<List<WalletDto>>>(
+                responseString,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (result is null)
+                throw new OperationException("Wallet Response Is Null");
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _callLogService.SetResponse(log, ex.Message);
+            throw;
+        }
+    }
+
+    public async Task<WalletResultDto<int>> AddWalletAsync(WalletSystemWalletAddCommand command)
+    {
+        var endpoint = "Wallets";
+        var log = _callLogService.Add(new ServiceCallLog
+        {
+            Name = "AddWallet",
+            Request = command,
+            Service = Enums.Sweet.ExternalService.Wallet,
+            Url = _baseUrl,
+            EndPoint = endpoint
+        });
+
+        try
+        {
+            var token = await _tokenClient.GetAccessTokenAsync();
+            var url = $"{_baseUrl}/{endpoint}";
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(command),
+                Encoding.UTF8,
+                "application/json");
+
+            var response = await _httpClient.SendAsync(request);
+            var responseString = await response.Content.ReadAsStringAsync();
+            _callLogService.SetResponse(log, responseString);
+
+            response.EnsureSuccessStatusCode();
+
+            var result = JsonSerializer.Deserialize<WalletResultDto<int>>(
+                responseString,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _callLogService.SetResponse(log, ex.Message);
+            throw;
+        }
+    }
+
+    public async Task<WalletResultDto<WalletWithdrawResultDto>> WithdrawAsync(long walletId, WalletWithdrawCommand command)
+    {
+        var endpoint = $"Wallets/{walletId}/withdraw";
+        var log = _callLogService.Add(new ServiceCallLog
+        {
+            Name = "Withdraw",
+            Request = command,
+            Service = Enums.Sweet.ExternalService.Wallet,
+            Url = _baseUrl,
+            EndPoint = endpoint
+        });
+
+        try
+        {
+            var token = await _tokenClient.GetAccessTokenAsync();
+            var url = $"{_baseUrl}/{endpoint}";
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(command),
+                Encoding.UTF8,
+                "application/json");
+
+            var response = await _httpClient.SendAsync(request);
+            var responseString = await response.Content.ReadAsStringAsync();
+            _callLogService.SetResponse(log, responseString);
+
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                throw new OperationException(Errors.RecordNotFound);
+
+            response.EnsureSuccessStatusCode();
+
+            var result = JsonSerializer.Deserialize<WalletResultDto<WalletWithdrawResultDto>>(
+                responseString,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (result is null)
+                throw new OperationException("Withdraw Response Is Null");
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _callLogService.SetResponse(log, ex.Message);
+            throw;
+        }
+    }
+
+    private string BuildQueryString(object query)
+    {
+        var properties = query.GetType().GetProperties()
+            .Where(p => p.GetValue(query) != null)
+            .Select(p => $"{p.Name}={Uri.EscapeDataString(p.GetValue(query)?.ToString() ?? "")}");
+
+        var queryString = string.Join("&", properties);
+        return string.IsNullOrEmpty(queryString) ? "" : $"?{queryString}";
+    }
+}
+
+public interface IWalletSystemNew
+{
+    Task<WalletResultDto<string>> TransferAsync(WalletTransferCommand command);
+    Task<WalletResultDto<List<WalletTransferData>>> GetAllTransferAsync(WalletTransfersQuery query);
+    Task<WalletResultDto<List<WalletDto>>> GetAllWalletAsync(WalletSystemWalletGetQuery query);
+    Task<WalletResultDto<int>> AddWalletAsync(WalletSystemWalletAddCommand command);
+    Task<WalletResultDto<WalletWithdrawResultDto>> WithdrawAsync(long walletId, WalletWithdrawCommand command);
+}
+public class WalletSystemWalletAddCommand
+{
+    public long BeneficiaryId { set; get; }
+    public string ScopeUniqueId { get; set; }
+}
+public class WalletSystemWalletGetQuery
+{
+    public long BeneficiaryId { set; get; }
+    public string? FullName { get; set; }
+    public string? NationalId { get; set; }
+    public bool? IsOperational { get; set; }
+    public bool? BalanceGreaterThanZero { get; set; }
+    public int? PageNumber { get; set; }
+    public int? PageSize { get; set; }
+}
